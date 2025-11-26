@@ -14,6 +14,7 @@ import (
 	"github.com/CrossStack-Q/InfraCop/backend/internal/db"
 	"github.com/CrossStack-Q/InfraCop/backend/internal/logger"
 	"github.com/CrossStack-Q/InfraCop/backend/internal/server"
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 )
 
@@ -33,9 +34,15 @@ func main() {
 		}
 	}
 
-	userStore := db.NewUserStore(db.Pg)
+	redisClient := redis.NewClient(&redis.Options{
+		Addr: "localhost:6379",
+	})
 
-	r := server.SetupRouter(userStore)
+	userStore := db.NewUserStore(db.Pg)
+	workflowStore := db.NewWorkflowStore(db.Pg)
+	runStore := db.NewRunStore(db.Pg)
+
+	r := server.SetupRouter(userStore, workflowStore, runStore, redisClient)
 
 	addr := fmt.Sprintf(":%s", config.C.AppPort)
 	logger.Log.Info("🚀 InfraCopilot backend is running", zap.String("port", config.C.AppPort))

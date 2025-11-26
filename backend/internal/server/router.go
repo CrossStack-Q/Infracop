@@ -5,9 +5,10 @@ import (
 	"github.com/CrossStack-Q/InfraCop/backend/internal/middleware"
 	"github.com/CrossStack-Q/InfraCop/backend/internal/server/handlers"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 )
 
-func SetupRouter(userStore *db.UserStore) *gin.Engine {
+func SetupRouter(userStore *db.UserStore, wfStore *db.WorkflowStore, runStore *db.RunStore, redisClient *redis.Client) *gin.Engine {
 	r := gin.Default()
 
 	r.GET("/health", func(c *gin.Context) {
@@ -29,6 +30,18 @@ func SetupRouter(userStore *db.UserStore) *gin.Engine {
 			c.JSON(200, gin.H{"claims": claims})
 		})
 	}
+
+	// workflow
+	wfH := handlers.NewWorkflowHandler(wfStore)
+	v1.GET("/workflows", middleware.RequireRole(middleware.RoleViewer, middleware.RoleOperator, middleware.RoleAdmin), wfH.List)
+	v1.POST("/workflows", middleware.RequireRole(middleware.RoleOperator, middleware.RoleAdmin), wfH.Create)
+	v1.GET("/workflows/:id", middleware.RequireRole(middleware.RoleViewer, middleware.RoleOperator, middleware.RoleAdmin), wfH.Get)
+	v1.PUT("/workflows/:id", middleware.RequireRole(middleware.RoleOperator, middleware.RoleAdmin), wfH.Update)
+	v1.DELETE("/workflows/:id", middleware.RequireRole(middleware.RoleAdmin), wfH.Delete)
+
+	runH := handlers.NewRunHandler(runStore, redisClient)
+	v1.POST("/runs", middleware.RequireRole(middleware.RoleOperator, middleware.RoleAdmin), runH.Start)
+	v1.GET("/runs/:id", middleware.RequireRole(middleware.RoleViewer, middleware.RoleOperator, middleware.RoleAdmin), runH.Get)
 
 	return r
 }
