@@ -4,11 +4,18 @@ import (
 	"github.com/CrossStack-Q/InfraCop/backend/internal/db"
 	"github.com/CrossStack-Q/InfraCop/backend/internal/middleware"
 	"github.com/CrossStack-Q/InfraCop/backend/internal/server/handlers"
+	"github.com/CrossStack-Q/InfraCop/backend/internal/tools"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
 
-func SetupRouter(userStore *db.UserStore, wfStore *db.WorkflowStore, runStore *db.RunStore, redisClient *redis.Client) *gin.Engine {
+func SetupRouter(userStore *db.UserStore,
+	wfStore *db.WorkflowStore,
+	runStore *db.RunStore,
+	ragStore *db.RAGStore,
+	redisClient *redis.Client,
+	exec tools.Executor,
+	promURL string) *gin.Engine {
 	r := gin.Default()
 
 	r.GET("/health", func(c *gin.Context) {
@@ -42,6 +49,16 @@ func SetupRouter(userStore *db.UserStore, wfStore *db.WorkflowStore, runStore *d
 	runH := handlers.NewRunHandler(runStore, redisClient)
 	v1.POST("/runs", middleware.RequireRole(middleware.RoleOperator, middleware.RoleAdmin), runH.Start)
 	v1.GET("/runs/:id", middleware.RequireRole(middleware.RoleViewer, middleware.RoleOperator, middleware.RoleAdmin), runH.Get)
+
+	agentH := handlers.NewAgentHandler(exec)
+	v1.POST("/agent/execute", middleware.RequireRole("operator", "admin"), agentH.Execute)
+
+	ragH := handlers.NewRAGHandler(ragStore)
+	v1.POST("/rag/insert", middleware.RequireRole("admin"), ragH.Insert)
+	v1.POST("/rag/search", middleware.RequireRole("viewer", "operator", "admin"), ragH.Search)
+
+	metricsH := handlers.NewMetricsHandler(promURL)
+	v1.GET("/metrics/query", middleware.RequireRole("viewer", "operator", "admin"), metricsH.Query)
 
 	return r
 }
